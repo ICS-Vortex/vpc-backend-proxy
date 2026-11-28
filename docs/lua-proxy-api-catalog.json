@@ -321,6 +321,28 @@
       "curlExample": "B64=$(printf '%s' \"$SERVER_IDENTIFIER\" | base64 -w0)\ncurl -sS -H \"X-DCS-SERVER: $B64\" \"http://proxy.vpc.local:{port}/races/list\""
     },
     {
+      "method": "POST",
+      "path": "/race/overlay/:slug/live",
+      "auth": true,
+      "description": "Race stream overlay live frame ingest (desktop worker / DCS). Publishes v1 JSON to Mercure topic public/racing/overlay/{slug}/live. Activity slug must belong to the authenticated server.",
+      "pathParams": [
+        { "name": "slug", "type": "string", "description": "Activity slug (must match body activitySlug)" }
+      ],
+      "requestBody": {
+        "v": 1,
+        "ts": "integer unix seconds",
+        "activitySlug": "string",
+        "track": "optional array of { racerId, s, label? }"
+      },
+      "errors": [
+        { "status": 400, "when": "validation / slug mismatch" },
+        { "status": 403, "when": "activity not linked to server" },
+        { "status": 202, "when": "published to Mercure" }
+      ],
+      "response": { "type": "object", "fields": "success, message, eventId" },
+      "curlExample": "B64=$(printf '%s' \"$SERVER_IDENTIFIER\" | base64 -w0)\ncurl -sS -X POST -H \"X-DCS-SERVER: $B64\" -H \"Content-Type: application/json\" \\\n  -d '{\"v\":1,\"ts\":1,\"activitySlug\":\"my-slug\",\"track\":[]}' \\\n  \"http://lua.vpc.local:{port}/race/overlay/my-slug/live\""
+    },
+    {
       "method": "GET",
       "path": "/tracks/list",
       "auth": true,

@@ -22,6 +22,16 @@ WHERE identifier = $1
 LIMIT 1
 `;
 
+export const queryProxyActivityBySlugForServer = `
+SELECT a.id
+FROM ${tableActivities} a
+INNER JOIN ${tableActivitiesServers} asrv ON asrv.activity_id = a.id
+WHERE asrv.server_id = $1
+  AND a.slug = $2
+  AND a.hidden = FALSE
+LIMIT 1
+`;
+
 export const queryProxyBanlist = `
 SELECT p.ucid
 FROM ${tableBanlist} b

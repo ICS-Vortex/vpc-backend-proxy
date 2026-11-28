@@ -14,6 +14,9 @@ import {
   proxyRaceTracksList,
   proxyRacesList,
 } from '@/controllers/proxy/racesController';
+import { proxy_race_overlay_live_ingest_Action } from '@/controllers/proxy/raceOverlayController';
+import { validateRequest } from '@/middleware/validateRequest';
+import { raceOverlayLiveFrameSchema, raceOverlaySlugParamsSchema } from '@/validators/raceOverlaySchemas';
 import { proxyRightsList } from '@/controllers/proxy/rightsController';
 import {
   proxySeriesList,
@@ -43,6 +46,15 @@ proxyRouter.get('/pilots/:activity/allocations', proxyPilotsAllocations);
 proxyRouter.get('/rights/list', proxyRightsList);
 
 proxyRouter.get('/races/list', proxyRacesList);
+
+proxyRouter.post(
+  '/race/overlay/:slug/live',
+  validateRequest({
+    params: raceOverlaySlugParamsSchema,
+    body: raceOverlayLiveFrameSchema,
+  }),
+  proxy_race_overlay_live_ingest_Action,
+);
 
 proxyRouter.get('/tracks/list', proxyRaceTracksList);
 proxyRouter.get('/tracks/configs', proxyRaceTracksConfigs);

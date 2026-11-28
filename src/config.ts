@@ -65,4 +65,8 @@ export const config = {
     release: env.SENTRY_RELEASE?.trim() || '',
     tracesSampleRate: Number(env.SENTRY_TRACES_SAMPLE_RATE ?? 0),
   },
+  mercure: {
+    hubUrl: env.MERCURE_URL || env.MERCURE_PUBLIC_URL || '',
+    jwtSecret: env.MERCURE_JWT_SECRET || '',
+  },
 };

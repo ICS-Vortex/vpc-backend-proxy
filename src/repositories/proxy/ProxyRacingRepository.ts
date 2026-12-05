@@ -98,9 +98,11 @@ const enrichLayouts = async (layoutIds: number[]) => {
         )
         FROM race_track_sectors rts
         WHERE rts.layout_id = rtl.id
+          AND rts.deleted_at IS NULL
       ), '[]'::jsonb) AS sectors
     FROM race_track_layouts rtl
-    WHERE rtl.id = ANY($1::int[])`,
+    WHERE rtl.id = ANY($1::int[])
+      AND rtl.deleted_at IS NULL`,
     [layoutIds],
   );
 

@@ -1,3 +1,4 @@
+import { activeRowClause } from "@/db/softDeleteSql";
 import { tableRaceTrackLayouts, tableRaceTrackSectors, tableRaceTracks } from "@/tables";
 
 export const raceEffectiveLayoutIdSql = `COALESCE(r.race_track_layout_id, (SELECT active_layout_id FROM ${tableRaceTracks} WHERE id = r.race_track_id LIMIT 1))`;
@@ -23,8 +24,10 @@ export const buildRaceTrackLayoutByIdSubquery = (layoutIdSql: string) => `(
       )
       FROM ${tableRaceTrackSectors} rts
       WHERE rts.layout_id = rtl.id
+        AND ${activeRowClause("rts")}
     ), '[]'::jsonb)
   )
   FROM ${tableRaceTrackLayouts} rtl
   WHERE rtl.id = ${layoutIdSql}
+    AND ${activeRowClause("rtl")}
 )`;

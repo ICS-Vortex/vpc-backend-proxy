@@ -1,3 +1,4 @@
+import { activeJoinSuffix, activeRowClause } from '@/db/softDeleteSql';
 import {
   buildRaceTrackLayoutByIdSubquery,
   raceEffectiveLayoutIdSql,
@@ -46,12 +47,13 @@ SELECT
   rt.code AS "raceTrackCode",
   ${buildRaceTrackLayoutByIdSubquery(raceEffectiveLayoutIdSql)} AS layout
 FROM ${tableRaces} r
-INNER JOIN ${tableRaceServer} rs ON rs.race_id = r.id
-LEFT JOIN ${tableEventsSeries} s ON s.id = r.series_id
-LEFT JOIN ${tableEventsSeriesRounds} sr ON sr.id = r.series_round_id
-LEFT JOIN ${tableRaceTracks} rt ON rt.id = r.race_track_id
+INNER JOIN ${tableRaceServer} rs ON rs.race_id = r.id${activeJoinSuffix('rs')}
+LEFT JOIN ${tableEventsSeries} s ON s.id = r.series_id${activeJoinSuffix('s')}
+LEFT JOIN ${tableEventsSeriesRounds} sr ON sr.id = r.series_round_id${activeJoinSuffix('sr')}
+LEFT JOIN ${tableRaceTracks} rt ON rt.id = r.race_track_id${activeJoinSuffix('rt')}
 WHERE rs.server_id = $1
   AND r.status NOT IN ('ended', 'canceled')
+  AND ${activeRowClause('r')}
 ORDER BY r.id ASC
 `;
 
@@ -79,6 +81,7 @@ SELECT
   rs.max_attempts AS "maxAttempts"
 FROM ${tableRaceSessions} rs
 WHERE rs.race_id = ANY($1::int[])
+  AND ${activeRowClause('rs')}
 ORDER BY rs.race_id ASC, rs.id ASC
 `;
 
@@ -89,8 +92,9 @@ SELECT
   SUM(CASE WHEN r.consume_try THEN 1 ELSE 0 END)::int AS tries,
   SUM(CASE WHEN r.consume_aircraft THEN 1 ELSE 0 END)::int AS "consumedAircraft"
 FROM ${tableRacers} r
-INNER JOIN ${tablePilots} p ON p.id = r.pilot_id
+INNER JOIN ${tablePilots} p ON p.id = r.pilot_id${activeJoinSuffix('p')}
 WHERE r.race_session_id = ANY($1::int[])
+  AND ${activeRowClause('r')}
   AND p.ucid IS NOT NULL
   AND p.ucid <> ''
 GROUP BY r.race_session_id, p.ucid
@@ -116,10 +120,11 @@ SELECT
     WHERE rl.result_id = rr.id
   ), '[]'::json) AS timings
 FROM ${tableRaceResults} rr
-LEFT JOIN ${tablePilots} p ON p.id = rr.pilot_id
-LEFT JOIN ${tablePlanes} plane ON plane.id = rr.aircraft_id
+LEFT JOIN ${tablePilots} p ON p.id = rr.pilot_id${activeJoinSuffix('p')}
+LEFT JOIN ${tablePlanes} plane ON plane.id = rr.aircraft_id${activeJoinSuffix('plane')}
 WHERE rr.race_session_id = ANY($1::int[])
   AND rr.actual IS TRUE
+  AND ${activeRowClause('rr')}
 ORDER BY rr.race_session_id ASC, rr.id ASC
 `;
 
@@ -129,8 +134,9 @@ SELECT
   plane.id,
   plane.name
 FROM ${tableRaceAircraft} ra
-INNER JOIN ${tablePlanes} plane ON plane.id = ra.aircraft_id
+INNER JOIN ${tablePlanes} plane ON plane.id = ra.aircraft_id${activeJoinSuffix('plane')}
 WHERE ra.race_id = ANY($1::int[])
+  AND ${activeRowClause('ra')}
 ORDER BY ra.race_id ASC, plane.id ASC
 `;
 
@@ -158,6 +164,7 @@ SELECT
   ), '[]'::jsonb) AS sectors
 FROM ${tableRaceTrackLayouts} rtl
 WHERE rtl.race_track_id = ANY($1::int[])
+  AND ${activeRowClause('rtl')}
 ORDER BY rtl.race_track_id ASC, rtl.version ASC NULLS LAST, rtl.id ASC
 `;
 
@@ -167,9 +174,10 @@ SELECT
   title,
   code,
   configuration
-FROM ${tableRaceTracks}
-WHERE legacy IS FALSE
-ORDER BY id ASC
+FROM ${tableRaceTracks} rt
+WHERE rt.legacy IS FALSE
+  AND ${activeRowClause('rt')}
+ORDER BY rt.id ASC
 `;
 
 export const queryProxyLegacyRaceTracksByServer = `
@@ -193,9 +201,10 @@ SELECT
   rt.turn_gate_penalty AS "turnGatePenalty",
   rt.finish_race_message AS "finishRaceMessage"
 FROM ${tableRaceTracks} rt
-INNER JOIN ${tableRaceTrackServer} rts ON rts.race_track_id = rt.id
+INNER JOIN ${tableRaceTrackServer} rts ON rts.race_track_id = rt.id${activeJoinSuffix('rts')}
 WHERE rts.server_id = $1
   AND rt.legacy IS TRUE
+  AND ${activeRowClause('rt')}
 ORDER BY rt.id ASC
 `;
 
@@ -209,6 +218,7 @@ SELECT
   c.position
 FROM ${tableCheckpoint} c
 WHERE c.race_track_id = ANY($1::int[])
+  AND ${activeRowClause('c')}
 ORDER BY c.race_track_id ASC, c.position ASC NULLS LAST, c.id ASC
 `;
 
@@ -219,10 +229,11 @@ SELECT
   tag.title_en AS "titleEn",
   plane.name AS "aircraftName"
 FROM ${tableRaceTrackTournamentAircraftGroup} rtg
-INNER JOIN ${tableTournamentAircraftGroups} tag ON tag.id = rtg.tournament_aircraft_group_id
-LEFT JOIN ${tableTournamentAircraftGroupAircraft} taa ON taa.tournament_aircraft_group_id = tag.id
-LEFT JOIN ${tablePlanes} plane ON plane.id = taa.aircraft_id
+INNER JOIN ${tableTournamentAircraftGroups} tag ON tag.id = rtg.tournament_aircraft_group_id${activeJoinSuffix('tag')}
+LEFT JOIN ${tableTournamentAircraftGroupAircraft} taa ON taa.tournament_aircraft_group_id = tag.id${activeJoinSuffix('taa')}
+LEFT JOIN ${tablePlanes} plane ON plane.id = taa.aircraft_id${activeJoinSuffix('plane')}
 WHERE rtg.race_track_id = ANY($1::int[])
+  AND ${activeRowClause('rtg')}
 ORDER BY rtg.race_track_id ASC, tag.id ASC, plane.id ASC
 `;
 
@@ -237,9 +248,10 @@ SELECT
   status,
   to_char(start_at, 'YYYY-MM-DD HH24:MI:SS') AS "startAt",
   to_char(end_at, 'YYYY-MM-DD HH24:MI:SS') AS "endAt"
-FROM ${tableEventsSeries}
-WHERE active IS TRUE
-ORDER BY id ASC
+FROM ${tableEventsSeries} s
+WHERE s.active IS TRUE
+  AND ${activeRowClause('s')}
+ORDER BY s.id ASC
 `;
 
 export const queryProxySeriesRoundById = `
@@ -259,8 +271,9 @@ SELECT
   sr.status,
   sr.schedule_pattern AS "schedulePattern"
 FROM ${tableEventsSeriesRounds} sr
-INNER JOIN ${tableEventsSeries} s ON s.id = sr.series_id
+INNER JOIN ${tableEventsSeries} s ON s.id = sr.series_id${activeJoinSuffix('s')}
 WHERE sr.id = $1
+  AND ${activeRowClause('sr')}
 LIMIT 1
 `;
 
@@ -281,14 +294,16 @@ SELECT
   sr.status,
   sr.schedule_pattern AS "schedulePattern"
 FROM ${tableEventsSeriesRounds} sr
-INNER JOIN ${tableEventsSeries} s ON s.id = sr.series_id
+INNER JOIN ${tableEventsSeries} s ON s.id = sr.series_id${activeJoinSuffix('s')}
 WHERE sr.series_id = $1
+  AND ${activeRowClause('sr')}
 ORDER BY sr.position ASC, sr.id ASC
 `;
 
 export const queryProxySeriesExists = `
 SELECT id
-FROM ${tableEventsSeries}
-WHERE id = $1
+FROM ${tableEventsSeries} s
+WHERE s.id = $1
+  AND ${activeRowClause('s')}
 LIMIT 1
 `;

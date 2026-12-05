@@ -1,3 +1,4 @@
+import { activeJoinSuffix, activeRowClause } from '@/db/softDeleteSql';
 import {
   tableActivities,
   tableActivitiesAllocations,
@@ -34,8 +35,9 @@ SELECT
   sr.schedule_pattern AS "schedulePattern",
   sr.scoring_config AS "scoringConfig"
 FROM ${tableEventsSeriesRounds} sr
-INNER JOIN ${tableEventsSeries} s ON s.id = sr.series_id
+INNER JOIN ${tableEventsSeries} s ON s.id = sr.series_id${activeJoinSuffix('s')}
 WHERE sr.id = $1
+  AND ${activeRowClause('sr')}
 LIMIT 1
 `;
 
@@ -49,12 +51,13 @@ SELECT
   rr.created_at AS "createdAt",
   existing.id AS "existingId"
 FROM ${tableRaceResults} rr
-INNER JOIN ${tableRaceSessions} rs ON rs.id = rr.race_session_id
-INNER JOIN ${tableRaces} r ON r.id = rs.race_id
+INNER JOIN ${tableRaceSessions} rs ON rs.id = rr.race_session_id${activeJoinSuffix('rs')}
+INNER JOIN ${tableRaces} r ON r.id = rs.race_id${activeJoinSuffix('r')}
 LEFT JOIN ${tableEventsSeriesRoundResults} existing
   ON existing.round_id = $1 AND existing.race_result_id = rr.id
 WHERE r.series_round_id = $1
   AND rr.actual IS TRUE
+  AND ${activeRowClause('rr')}
   AND rr.pilot_id IS NOT NULL
 ORDER BY rr.id ASC
 `;
@@ -64,16 +67,18 @@ SELECT DISTINCT d.id
 FROM ${tableDuels} d
 WHERE d.series_round_id = $1
   AND d.merged IS TRUE
+  AND ${activeRowClause('d')}
 
 UNION
 
 SELECT DISTINCT d.id
 FROM ${tableDuels} d
-INNER JOIN ${tableActivityAllocationDuel} aad ON aad.duel_id = d.id
-INNER JOIN ${tableActivitiesAllocations} aa ON aa.id = aad.activity_allocation_id
-INNER JOIN ${tableActivities} a ON a.id = aa.activity_id
+INNER JOIN ${tableActivityAllocationDuel} aad ON aad.duel_id = d.id${activeJoinSuffix('aad')}
+INNER JOIN ${tableActivitiesAllocations} aa ON aa.id = aad.activity_allocation_id${activeJoinSuffix('aa')}
+INNER JOIN ${tableActivities} a ON a.id = aa.activity_id${activeJoinSuffix('a')}
 WHERE a.series_round_id = $1
   AND d.merged IS TRUE
+  AND ${activeRowClause('d')}
 `;
 
 export const queryProxyDuelById = `
@@ -90,15 +95,17 @@ SELECT
   d.ended_at AS "endedAt"
 FROM ${tableDuels} d
 WHERE d.id = $1
+  AND ${activeRowClause('d')}
 LIMIT 1
 `;
 
 export const queryProxySeriesRoundResultByDuelPilot = `
 SELECT id
-FROM ${tableEventsSeriesRoundResults}
-WHERE round_id = $1
-  AND duel_id = $2
-  AND pilot_id = $3
+FROM ${tableEventsSeriesRoundResults} rr
+WHERE rr.round_id = $1
+  AND rr.duel_id = $2
+  AND rr.pilot_id = $3
+  AND ${activeRowClause('rr')}
 LIMIT 1
 `;
 
@@ -109,10 +116,11 @@ SELECT
   points::float AS points,
   raw_value AS "rawValue",
   occurred_at AS "occurredAt"
-FROM ${tableEventsSeriesRoundResults}
-WHERE round_id = $1
-  AND status = 'valid'
-ORDER BY id ASC
+FROM ${tableEventsSeriesRoundResults} rr
+WHERE rr.round_id = $1
+  AND rr.status = 'valid'
+  AND ${activeRowClause('rr')}
+ORDER BY rr.id ASC
 `;
 
 export const queryProxySeriesStandingsByRound = `
@@ -124,8 +132,9 @@ SELECT
   st.results_count AS "resultsCount",
   st.counted_result_ids AS "countedResultIds"
 FROM ${tableEventsSeriesStandings} st
-INNER JOIN ${tablePilots} p ON p.id = st.pilot_id
+INNER JOIN ${tablePilots} p ON p.id = st.pilot_id${activeJoinSuffix('p')}
 WHERE st.round_id = $1
+  AND ${activeRowClause('st')}
 ORDER BY st.rank ASC NULLS LAST, st.points DESC, st.pilot_id ASC
 `;
 
@@ -139,17 +148,19 @@ SELECT
   rr.counted,
   plane.name AS aircraft
 FROM ${tableEventsSeriesRoundResults} rr
-LEFT JOIN ${tablePlanes} plane ON plane.id = rr.aircraft_id
+LEFT JOIN ${tablePlanes} plane ON plane.id = rr.aircraft_id${activeJoinSuffix('plane')}
 WHERE rr.round_id = $1
   AND rr.pilot_id = $2
   AND rr.status = 'valid'
+  AND ${activeRowClause('rr')}
 ORDER BY rr.points DESC, rr.occurred_at ASC, rr.id ASC
 `;
 
 export const queryProxySeriesStandingForPilot = `
 SELECT points::float AS points, counted_result_ids AS "countedResultIds"
-FROM ${tableEventsSeriesStandings}
-WHERE round_id = $1 AND pilot_id = $2
+FROM ${tableEventsSeriesStandings} st
+WHERE st.round_id = $1 AND st.pilot_id = $2
+  AND ${activeRowClause('st')}
 LIMIT 1
 `;
 
@@ -157,6 +168,7 @@ export const queryProxyPilotExists = `
 SELECT id, ${pilotCallsignSql} AS callsign
 FROM ${tablePilots} p
 WHERE p.id = $1
+  AND ${activeRowClause('p')}
 LIMIT 1
 `;
 
@@ -164,6 +176,7 @@ export const resetSeriesRoundResultCountedFlags = `
 UPDATE ${tableEventsSeriesRoundResults}
 SET counted = FALSE
 WHERE round_id = $1
+  AND deleted_at IS NULL
 `;
 
 export const insertSeriesRoundResult = `
@@ -187,6 +200,7 @@ SET
   occurred_at = $6,
   updated_at = NOW()
 WHERE id = $1
+  AND deleted_at IS NULL
 `;
 
 export const upsertSeriesStanding = `
@@ -205,6 +219,7 @@ export const updateSeriesRoundResultCounted = `
 UPDATE ${tableEventsSeriesRoundResults}
 SET counted = TRUE
 WHERE id = ANY($1::int[])
+  AND deleted_at IS NULL
 `;
 
 export const updateSeriesStandingRanks = `
@@ -214,12 +229,15 @@ FROM (
   SELECT pilot_id, ROW_NUMBER() OVER (ORDER BY points DESC, pilot_id ASC) AS rank
   FROM ${tableEventsSeriesStandings}
   WHERE round_id = $1
+    AND deleted_at IS NULL
 ) ranked
 WHERE st.round_id = $1 AND st.pilot_id = ranked.pilot_id
+  AND ${activeRowClause('st')}
 `;
 
 export const updateDuelSeriesRound = `
 UPDATE ${tableDuels}
 SET series_round_id = $2
 WHERE id = $1 AND series_round_id IS NULL
+  AND deleted_at IS NULL
 `;

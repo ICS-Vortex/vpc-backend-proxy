@@ -1,3 +1,4 @@
+import { activeJoinSuffix, activeRowClause } from '@/db/softDeleteSql';
 import {
   tableActivities,
   tableActivitiesAllocations,
@@ -17,8 +18,9 @@ const pilotCallsignSql = `COALESCE(NULLIF(p.dcs_callsign, ''), NULLIF(p.il_calls
 
 export const queryProxyServerByIdentifier = `
 SELECT id, identifier, active
-FROM ${tableServers}
-WHERE identifier = $1
+FROM ${tableServers} s
+WHERE s.identifier = $1
+  AND ${activeRowClause('s')}
 LIMIT 1
 `;
 
@@ -29,14 +31,16 @@ INNER JOIN ${tableActivitiesServers} asrv ON asrv.activity_id = a.id
 WHERE asrv.server_id = $1
   AND a.slug = $2
   AND a.hidden = FALSE
+  AND ${activeRowClause('a')}
 LIMIT 1
 `;
 
 export const queryProxyBanlist = `
 SELECT p.ucid
 FROM ${tableBanlist} b
-INNER JOIN ${tablePilots} p ON p.id = b.pilot_id
+INNER JOIN ${tablePilots} p ON p.id = b.pilot_id${activeJoinSuffix('p')}
 WHERE b.server_id = $1
+  AND ${activeRowClause('b')}
   AND b.banned_until IS NOT NULL
   AND b.banned_until > NOW()
 ORDER BY b.id ASC
@@ -51,6 +55,7 @@ INNER JOIN ${tableActivitiesServers} asrv ON asrv.activity_id = a.id
 WHERE asrv.server_id = $1
   AND a.hidden = FALSE
   AND a.status NOT IN ('ended', 'canceled', 'waiting_registration')
+  AND ${activeRowClause('a')}
 ORDER BY a.start ASC NULLS LAST, a.id ASC
 `;
 
@@ -76,12 +81,13 @@ SELECT
   COALESCE(ts.best_of_allocation, '[]') AS "bestOfAllocation"
 FROM ${tableActivities} a
 INNER JOIN ${tableActivitiesServers} asrv ON asrv.activity_id = a.id
-LEFT JOIN events_series s ON s.id = a.series_id
-LEFT JOIN events_series_rounds sr ON sr.id = a.series_round_id
-LEFT JOIN ${tableTournamentStages} ts ON ts.id = a.tournament_stage_id
+LEFT JOIN events_series s ON s.id = a.series_id AND s.deleted_at IS NULL
+LEFT JOIN events_series_rounds sr ON sr.id = a.series_round_id AND sr.deleted_at IS NULL
+LEFT JOIN ${tableTournamentStages} ts ON ts.id = a.tournament_stage_id${activeJoinSuffix('ts')}
 WHERE asrv.server_id = $1
   AND a.hidden = FALSE
   AND a.status IN ('allocated', 'started')
+  AND ${activeRowClause('a')}
 ORDER BY a.id ASC
 `;
 
@@ -100,9 +106,10 @@ FROM (
     plane.name AS aircraft,
     apr.arrived
   FROM ${tableActivityParticipationRequests} apr
-  INNER JOIN ${tablePilots} p ON p.id = apr.pilot_id
-  LEFT JOIN ${tablePlanes} plane ON plane.id = apr.aircraft_id
+  INNER JOIN ${tablePilots} p ON p.id = apr.pilot_id${activeJoinSuffix('p')}
+  LEFT JOIN ${tablePlanes} plane ON plane.id = apr.aircraft_id${activeJoinSuffix('plane')}
   WHERE apr.activity_id = ANY($1::int[])
+    AND ${activeRowClause('apr')}
 
   UNION ALL
 
@@ -113,11 +120,12 @@ FROM (
     plane.name AS aircraft,
     FALSE AS arrived
   FROM ${tableActivitiesAllocations} alloc
-  INNER JOIN ${tableActivityAllocationTeamLeft} atl ON atl.activity_allocation_id = alloc.id
-  INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atl.team_member_id
-  INNER JOIN ${tablePilots} p ON p.id = tm.pilot_id
-  LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id
+  INNER JOIN ${tableActivityAllocationTeamLeft} atl ON atl.activity_allocation_id = alloc.id${activeJoinSuffix('atl')}
+  INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atl.team_member_id${activeJoinSuffix('tm')}
+  INNER JOIN ${tablePilots} p ON p.id = tm.pilot_id${activeJoinSuffix('p')}
+  LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id${activeJoinSuffix('plane')}
   WHERE alloc.activity_id = ANY($1::int[])
+    AND ${activeRowClause('alloc')}
     AND p.ucid IS NOT NULL
 
   UNION ALL
@@ -129,11 +137,12 @@ FROM (
     plane.name AS aircraft,
     FALSE AS arrived
   FROM ${tableActivitiesAllocations} alloc
-  INNER JOIN ${tableActivityAllocationTeamRight} atr ON atr.activity_allocation_id = alloc.id
-  INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atr.team_member_id
-  INNER JOIN ${tablePilots} p ON p.id = tm.pilot_id
-  LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id
+  INNER JOIN ${tableActivityAllocationTeamRight} atr ON atr.activity_allocation_id = alloc.id${activeJoinSuffix('atr')}
+  INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atr.team_member_id${activeJoinSuffix('tm')}
+  INNER JOIN ${tablePilots} p ON p.id = tm.pilot_id${activeJoinSuffix('p')}
+  LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id${activeJoinSuffix('plane')}
   WHERE alloc.activity_id = ANY($1::int[])
+    AND ${activeRowClause('alloc')}
     AND p.ucid IS NOT NULL
 ) source
 ORDER BY source."activityId", source.ucid, source.arrived DESC, source.callsign ASC
@@ -145,7 +154,7 @@ SELECT
   plane.id,
   plane.name
 FROM activity_aircraft aa
-INNER JOIN ${tablePlanes} plane ON plane.id = aa.aircraft_id
+INNER JOIN ${tablePlanes} plane ON plane.id = aa.aircraft_id${activeJoinSuffix('plane')}
 WHERE aa.activity_id = ANY($1::int[])
 ORDER BY plane.id ASC
 `;
@@ -161,6 +170,7 @@ SELECT
   alloc.status
 FROM ${tableActivitiesAllocations} alloc
 WHERE alloc.activity_id = ANY($1::int[])
+  AND ${activeRowClause('alloc')}
 ORDER BY alloc.id ASC
 `;
 
@@ -173,10 +183,11 @@ SELECT
   ${pilotCallsignSql} AS callsign,
   plane.name AS aircraft
 FROM ${tableActivityAllocationTeamLeft} atl
-INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atl.team_member_id
-LEFT JOIN ${tablePilots} p ON p.id = tm.pilot_id
-LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id
+INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atl.team_member_id${activeJoinSuffix('tm')}
+LEFT JOIN ${tablePilots} p ON p.id = tm.pilot_id${activeJoinSuffix('p')}
+LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id${activeJoinSuffix('plane')}
 WHERE atl.activity_allocation_id = ANY($1::int[])
+  AND ${activeRowClause('atl')}
 
 UNION ALL
 
@@ -188,10 +199,11 @@ SELECT
   ${pilotCallsignSql} AS callsign,
   plane.name AS aircraft
 FROM ${tableActivityAllocationTeamRight} atr
-INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atr.team_member_id
-LEFT JOIN ${tablePilots} p ON p.id = tm.pilot_id
-LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id
+INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atr.team_member_id${activeJoinSuffix('tm')}
+LEFT JOIN ${tablePilots} p ON p.id = tm.pilot_id${activeJoinSuffix('p')}
+LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id${activeJoinSuffix('plane')}
 WHERE atr.activity_allocation_id = ANY($1::int[])
+  AND ${activeRowClause('atr')}
 
 ORDER BY "allocationId" ASC, side ASC, id ASC
 `;
@@ -206,6 +218,7 @@ SELECT
   alloc.status
 FROM ${tableActivitiesAllocations} alloc
 WHERE alloc.activity_id = $1
+  AND ${activeRowClause('alloc')}
 ORDER BY alloc.id ASC
 `;
 
@@ -218,11 +231,12 @@ SELECT
   ${pilotCallsignSql} AS callsign,
   plane.name AS aircraft
 FROM ${tableActivityAllocationTeamLeft} atl
-INNER JOIN ${tableActivitiesAllocations} alloc ON alloc.id = atl.activity_allocation_id
-INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atl.team_member_id
-LEFT JOIN ${tablePilots} p ON p.id = tm.pilot_id
-LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id
+INNER JOIN ${tableActivitiesAllocations} alloc ON alloc.id = atl.activity_allocation_id${activeJoinSuffix('alloc')}
+INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atl.team_member_id${activeJoinSuffix('tm')}
+LEFT JOIN ${tablePilots} p ON p.id = tm.pilot_id${activeJoinSuffix('p')}
+LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id${activeJoinSuffix('plane')}
 WHERE alloc.activity_id = $1
+  AND ${activeRowClause('atl')}
 
 UNION ALL
 
@@ -234,11 +248,12 @@ SELECT
   ${pilotCallsignSql} AS callsign,
   plane.name AS aircraft
 FROM ${tableActivityAllocationTeamRight} atr
-INNER JOIN ${tableActivitiesAllocations} alloc ON alloc.id = atr.activity_allocation_id
-INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atr.team_member_id
-LEFT JOIN ${tablePilots} p ON p.id = tm.pilot_id
-LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id
+INNER JOIN ${tableActivitiesAllocations} alloc ON alloc.id = atr.activity_allocation_id${activeJoinSuffix('alloc')}
+INNER JOIN ${tableAllocationTeamMembers} tm ON tm.id = atr.team_member_id${activeJoinSuffix('tm')}
+LEFT JOIN ${tablePilots} p ON p.id = tm.pilot_id${activeJoinSuffix('p')}
+LEFT JOIN ${tablePlanes} plane ON plane.id = tm.aircraft_id${activeJoinSuffix('plane')}
 WHERE alloc.activity_id = $1
+  AND ${activeRowClause('atr')}
 
 ORDER BY "allocationId" ASC, side ASC, id ASC
 `;
@@ -246,14 +261,16 @@ ORDER BY "allocationId" ASC, side ASC, id ASC
 export const queryProxyPilotRoles = `
 SELECT u.roles
 FROM ${tablePilots} p
-LEFT JOIN vpc_users u ON u.id = p.account_id
+LEFT JOIN vpc_users u ON u.id = p.account_id${activeJoinSuffix('u')}
 WHERE p.ucid = $1
+  AND ${activeRowClause('p')}
 LIMIT 1
 `;
 
 export const queryProxyPilotBanRecordsCount = `
 SELECT COUNT(*)::int AS count
 FROM ${tableBanlist} b
-INNER JOIN ${tablePilots} p ON p.id = b.pilot_id
+INNER JOIN ${tablePilots} p ON p.id = b.pilot_id${activeJoinSuffix('p')}
 WHERE p.ucid = $1
+  AND ${activeRowClause('b')}
 `;

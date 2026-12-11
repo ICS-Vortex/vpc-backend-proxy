@@ -1,24 +1,11 @@
-import { describe, expect, it } from "vitest";
-import {
-  resetSeriesRoundResultCountedFlags,
-  updateDuelSeriesRound,
-  updateSeriesRoundResult,
-  updateSeriesRoundResultCounted,
-  updateSeriesStandingRanks,
-} from "@/queries/proxy/proxySeriesQueries";
+import { describe, expect, it } from 'vitest';
+import * as queries from '@/queries/proxy/proxySeriesQueries';
 
-/** SD-SEED-005: proxy series scoring writes must not mutate soft-deleted rows. */
-describe("SD-SEED-005 proxy series write guards", () => {
-  it("UPDATE paths include deleted_at IS NULL", () => {
-    for (const sql of [
-      resetSeriesRoundResultCountedFlags,
-      updateSeriesRoundResult,
-      updateSeriesRoundResultCounted,
-      updateSeriesStandingRanks,
-      updateDuelSeriesRound,
-    ]) {
-      expect(sql).toContain("deleted_at IS NULL");
-      expect(sql).not.toMatch(/DELETE FROM/i);
+describe('championship read boundary', () => {
+  it('does not mutate or expose soft-deleted championship data', () => {
+    for (const sql of Object.values(queries)) {
+      expect(sql).toContain('deleted_at IS NULL');
+      expect(sql).not.toMatch(/\b(UPDATE|INSERT|DELETE)\b/i);
     }
   });
 });

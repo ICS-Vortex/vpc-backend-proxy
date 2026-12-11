@@ -19,6 +19,7 @@ import { validateRequest } from '@/middleware/validateRequest';
 import { raceOverlayLiveFrameSchema, raceOverlaySlugParamsSchema } from '@/validators/raceOverlaySchemas';
 import { proxyRightsList } from '@/controllers/proxy/rightsController';
 import {
+  proxySeriesChampionship,
   proxySeriesList,
   proxySeriesRoundPilotResults,
   proxySeriesRoundStandings,
@@ -61,6 +62,7 @@ proxyRouter.get('/tracks/configs', proxyRaceTracksConfigs);
 
 proxyRouter.get('/series/list', proxySeriesList);
 proxyRouter.get('/series/:series/rounds', proxySeriesRounds);
+proxyRouter.get('/series/:series/standings', proxySeriesChampionship);
 proxyRouter.get('/series/rounds/:round/standings', proxySeriesRoundStandings);
 proxyRouter.get('/series/rounds/:round/pilots/:pilot/results', proxySeriesRoundPilotResults);
 

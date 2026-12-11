@@ -1,4 +1,4 @@
-const parseJsonObject = (value: unknown): Record<string, unknown> => {
+export const parseJsonObject = (value: unknown): Record<string, unknown> => {
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
     return value as Record<string, unknown>;
   }
@@ -97,6 +97,7 @@ export const serializeSeriesRound = (round: {
   bestResultsCount: number;
   status: string;
   schedulePattern: string;
+  scoringConfig?: string;
 }) => {
   const effectiveTimezone = round.timezone && round.timezone !== 'UTC'
     ? round.timezone
@@ -116,5 +117,7 @@ export const serializeSeriesRound = (round: {
     bestResultsCount: round.bestResultsCount,
     status: round.status,
     schedulePattern: parseJsonObject(round.schedulePattern),
+    scoringConfig: parseJsonObject(round.scoringConfig ?? '{}'),
+    finalized: round.status === 'locked',
   };
 };

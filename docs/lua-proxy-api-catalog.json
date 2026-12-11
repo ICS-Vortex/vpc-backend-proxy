@@ -98,6 +98,8 @@
       "configuration": "object — optional"
     },
     "SeriesRound": {
+      "scoringConfig": "object — configurable scoring and participation rules",
+      "finalized": "boolean — round locked",
       "id": "integer",
       "seriesId": "integer | null",
       "seriesTitleEn": "string | null",
@@ -189,6 +191,13 @@
       "turngatepenalty": "unknown",
       "finishmsg": "unknown",
       "aircraftgroups": "Record<aircraftName, categoryName>"
+    },
+    "SeriesChampionshipPayload": {
+      "series": "object { id: integer, titleEn: string, titleRu: string, status: string }",
+      "scoringConfig": "object — series tie-breakers and qualification rules",
+      "standings": "array of { pilotId, callsign, rank, points, roundsCount, rounds: [{ roundId, points, rank }] }",
+      "championPilotIds": "integer[] — all tied winners after completion",
+      "finalized": "boolean — series completed"
     },
     "SeriesListItem": {
       "id": "integer",
@@ -365,6 +374,14 @@
     },
     {
       "method": "GET",
+      "path": "/series/:series/standings",
+      "auth": true,
+      "description": "Persisted overall championship standings from finalized rounds",
+      "pathParams": [{ "name": "series", "type": "integer", "description": "Championship series ID" }],
+      "response": { "type": "object", "schema": "SeriesChampionshipPayload", "errors": "404 + [] if series missing" }
+    },
+    {
+      "method": "GET",
       "path": "/series/:series/rounds",
       "auth": true,
       "pathParams": [{ "name": "series", "type": "integer" }],
@@ -373,6 +390,7 @@
     {
       "method": "GET",
       "path": "/series/rounds/:round/standings",
+      "description": "Persisted canonical standings; never recalculates or writes on GET",
       "auth": true,
       "pathParams": [{ "name": "round", "type": "integer" }],
       "response": { "type": "object", "schema": "SeriesStandingsPayload", "errors": "404 + [] if round missing" }

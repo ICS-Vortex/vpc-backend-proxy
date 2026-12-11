@@ -35,6 +35,8 @@ SELECT
   r.series_round_id AS "seriesRoundId",
   s.title_en AS "seriesTitle",
   sr.title_en AS "roundTitle",
+  sr.status AS "roundStatus",
+  r.championship_config AS "championshipConfig",
   to_char(r.start_time, 'YYYY-MM-DD HH24:MI:SS') AS "startTime",
   to_char(r.end_time, 'YYYY-MM-DD HH24:MI:SS') AS "endTime",
   to_char(r.started_at, 'YYYY-MM-DD HH24:MI:SS') AS "startedAt",
@@ -269,7 +271,8 @@ SELECT
   s.timezone AS "seriesTimezone",
   sr.best_results_count AS "bestResultsCount",
   sr.status,
-  sr.schedule_pattern AS "schedulePattern"
+  sr.schedule_pattern AS "schedulePattern",
+  sr.scoring_config AS "scoringConfig"
 FROM ${tableEventsSeriesRounds} sr
 INNER JOIN ${tableEventsSeries} s ON s.id = sr.series_id${activeJoinSuffix('s')}
 WHERE sr.id = $1
@@ -292,7 +295,8 @@ SELECT
   s.timezone AS "seriesTimezone",
   sr.best_results_count AS "bestResultsCount",
   sr.status,
-  sr.schedule_pattern AS "schedulePattern"
+  sr.schedule_pattern AS "schedulePattern",
+  sr.scoring_config AS "scoringConfig"
 FROM ${tableEventsSeriesRounds} sr
 INNER JOIN ${tableEventsSeries} s ON s.id = sr.series_id${activeJoinSuffix('s')}
 WHERE sr.series_id = $1

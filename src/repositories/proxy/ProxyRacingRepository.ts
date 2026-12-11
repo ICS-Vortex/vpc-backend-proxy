@@ -17,6 +17,7 @@ import {
   queryProxySeriesRoundsBySeriesId,
 } from '@/queries/proxy/proxyRacingQueries';
 import {
+  parseJsonObject,
   serializeRaceTrackLayout,
   serializeRaceTrackListItem,
   serializeSeriesRound,
@@ -192,6 +193,8 @@ export const fetchProxyRaces = async (serverId: number) => {
       seriesRoundId: race.seriesRoundId,
       seriesTitle: race.seriesTitle,
       roundTitle: race.roundTitle,
+      roundStatus: race.roundStatus,
+      championshipConfig: parseJsonObject(race.championshipConfig),
       startTime: race.startTime,
       endTime: race.endTime,
       startedAt: race.startedAt,

@@ -352,6 +352,15 @@
         "type": "object",
         "additionalProperties": true,
         "properties": {
+          "scoringConfig": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "object — configurable scoring and participation rules"
+          },
+          "finalized": {
+            "type": "boolean",
+            "description": "boolean — round locked"
+          },
           "id": {
             "type": "integer",
             "description": "integer",
@@ -777,6 +786,37 @@
               "type": "string"
             },
             "description": "Record<aircraftName, categoryName>"
+          }
+        }
+      },
+      "SeriesChampionshipPayload": {
+        "type": "object",
+        "additionalProperties": true,
+        "properties": {
+          "series": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "object { id: integer, titleEn: string, titleRu: string, status: string }"
+          },
+          "scoringConfig": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "object — series tie-breakers and qualification rules"
+          },
+          "standings": {
+            "description": "array of { pilotId, callsign, rank, points, roundsCount, rounds: [{ roundId, points, rank }] }"
+          },
+          "championPilotIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "description": "integer — all tied winners after completion",
+              "nullable": false
+            }
+          },
+          "finalized": {
+            "type": "boolean",
+            "description": "boolean — series completed"
           }
         }
       },
@@ -1337,6 +1377,69 @@
         ]
       }
     },
+    "/race/overlay/{slug}/live": {
+      "post": {
+        "tags": [
+          "proxy"
+        ],
+        "summary": "Race stream overlay live frame ingest (desktop worker / DCS). Publishes v1 JSON to Mercure topic public/racing/overlay/{slug}/live. Activity slug must belong to the authenticated server.",
+        "description": "**Errors:**\n- HTTP 400: `undefined` — validation / slug mismatch\n- HTTP 403: `undefined` — activity not linked to server\n- HTTP 202: `undefined` — published to Mercure\nConventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Activity slug (must match body activitySlug)"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "description": "{\"type\":\"object\",\"fields\":\"success, message, eventId\"}"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "validation / slug mismatch",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": true
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/AuthForbidden"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "{\"v\":1,\"ts\":\"integer unix seconds\",\"activitySlug\":\"string\",\"track\":\"optional array of { racerId, s, label? }\"}"
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "DcsServer": []
+          }
+        ]
+      }
+    },
     "/tracks/list": {
       "get": {
         "tags": [
@@ -1436,6 +1539,46 @@
         ]
       }
     },
+    "/series/{series}/standings": {
+      "get": {
+        "tags": [
+          "proxy"
+        ],
+        "summary": "Persisted overall championship standings from finalized rounds",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "parameters": [
+          {
+            "name": "series",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Championship series ID"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesChampionshipPayload"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/AuthForbidden"
+          }
+        },
+        "security": [
+          {
+            "DcsServer": []
+          }
+        ]
+      }
+    },
     "/series/{series}/rounds": {
       "get": {
         "tags": [
@@ -1484,7 +1627,7 @@
         "tags": [
           "proxy"
         ],
-        "summary": "/series/rounds/:round/standings",
+        "summary": "Persisted canonical standings; never recalculates or writes on GET",
         "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [
           {

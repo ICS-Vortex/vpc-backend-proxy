@@ -3,6 +3,7 @@ import {
   fetchProxySeriesRounds,
 } from '@/repositories/proxy/ProxyRacingRepository';
 import {
+  fetchProxySeriesChampionship,
   fetchProxySeriesRoundPilotResults,
   fetchProxySeriesRoundStandings,
 } from '@/repositories/proxy/ProxySeriesRepository';
@@ -70,4 +71,12 @@ export const proxySeriesRoundPilotResults = async (req: Request, res: Response) 
   }
 
   return res.status(200).json(payload);
+};
+
+export const proxySeriesChampionship = async (req: Request, res: Response) => {
+  if (!req.proxyServer) return res.status(403).json([]);
+  const seriesId = Number(req.params.series);
+  if (!Number.isSafeInteger(seriesId) || seriesId <= 0) return res.status(404).json([]);
+  const payload = await fetchProxySeriesChampionship(seriesId);
+  return payload ? res.status(200).json(payload) : res.status(404).json([]);
 };

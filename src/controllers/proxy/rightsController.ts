@@ -7,9 +7,12 @@ export const proxyRightsList = async (req: Request, res: Response) => {
     return res.status(403).json([]);
   }
 
-  const ucid = req.header(DCS_PILOT_HEADER) ?? null;
-  // Match Symfony proxy RightsController behavior.
-  if (ucid) {
+  const supplied = req.header(DCS_PILOT_HEADER) ?? '';
+  // Legacy Lua sends a raw UCID; also accept the documented canonical base64 form.
+  const decoded = Buffer.from(supplied, 'base64').toString('utf8');
+  const ucid = /^[a-fA-F0-9]{32}$/.test(supplied) ? supplied
+    : Buffer.from(decoded, 'utf8').toString('base64') === supplied ? decoded : '';
+  if (!/^[a-fA-F0-9]{32}$/.test(ucid)) {
     return res.status(404).json([]);
   }
 

@@ -3,16 +3,12 @@
   "info": {
     "title": "VIRPIL DCS LUA proxy (backend-proxy)",
     "version": "lua-proxy-api-catalog.v1",
-    "description": "Plain HTTP/1.1 API for DCS mission LUA (no TLS in socket.http).\n\nHTTP/1.1 plain (no TLS in DCS LUA)\n\nSource: lua-proxy-api-catalog.json — regenerate with `make cms-ai-lua-proxy-catalog`."
+    "description": "Authenticated HTTPS API; DCS mission Lua uses a local companion relay.\n\nHTTPS with server-scoped bearer credentials; DCS uses an HTTP loopback relay\n\nSource: lua-proxy-api-catalog.json — regenerate with `make cms-ai-lua-proxy-catalog`."
   },
   "servers": [
     {
-      "url": "http://proxy.vpc.local:4006",
-      "description": "Local / dev (typical)"
-    },
-    {
-      "url": "http://localhost:4006",
-      "description": "Direct port"
+      "url": "https://lua.vpc.local",
+      "description": "TLS endpoint behind an explicitly trusted reverse proxy"
     }
   ],
   "tags": [
@@ -24,16 +20,16 @@
   "components": {
     "securitySchemes": {
       "DcsServer": {
-        "type": "apiKey",
-        "in": "header",
-        "name": "X-DCS-SERVER",
-        "description": "Base64-encoded server identifier (must match active servers.identifier in DB)"
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "vpc_<256-bit token>",
+        "description": "Bearer vpc_<256-bit token>; HTTPS required. proxy:read for reads and proxy:write for mutations"
       },
       "DcsUcid": {
         "type": "apiKey",
         "in": "header",
         "name": "X-DCS-UCID",
-        "description": "Base64-encoded pilot UCID; used by some legacy rights logic (see /rights/list)"
+        "description": "32 hexadecimal pilot UCID (legacy Lua) or canonical base64 encoding of that UCID; required by /rights/list"
       }
     },
     "schemas": {
@@ -991,7 +987,7 @@
     },
     "responses": {
       "AuthForbidden": {
-        "description": "Invalid or missing X-DCS-SERVER",
+        "description": "Invalid credential, insufficient scope, insecure transport or mismatched server identity",
         "content": {
           "application/json": {
             "schema": {
@@ -1101,7 +1097,7 @@
           "proxy"
         ],
         "summary": "Upcoming activity start times for the authenticated server",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [],
         "responses": {
           "200": {
@@ -1134,7 +1130,7 @@
           "proxy"
         ],
         "summary": "In-progress / allocated activities with participants, allocations, aircrafts (includes series fields)",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [],
         "responses": {
           "200": {
@@ -1167,7 +1163,7 @@
           "proxy"
         ],
         "summary": "/activities/:activity/allocations",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [
           {
             "name": "activity",
@@ -1210,7 +1206,7 @@
           "proxy"
         ],
         "summary": "Active ban UCIDs for this server",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [],
         "responses": {
           "200": {
@@ -1244,7 +1240,7 @@
           "proxy"
         ],
         "summary": "Same activity payload as /activities/current but without series* fields (participants flattened per activity)",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [],
         "responses": {
           "200": {
@@ -1277,7 +1273,7 @@
           "proxy"
         ],
         "summary": "/pilots/:activity/allocations",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [
           {
             "name": "activity",
@@ -1319,8 +1315,8 @@
         "tags": [
           "proxy"
         ],
-        "summary": "Pilot roles/ban summary (legacy Symfony parity — see code in rightsController)",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "summary": "Pilot roles/ban summary for a validated raw or base64 UCID",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [],
         "responses": {
           "200": {
@@ -1350,7 +1346,7 @@
           "proxy"
         ],
         "summary": "Active races assigned to the authenticated server (excludes status ended/canceled). Includes nested sessions, attempts, results, aircraft list, track, and optional layout.",
-        "description": "- No URL path or query parameters — scope is only the server decoded from X-DCS-SERVER.\n- Implementation: ProxyRacingRepository.fetchProxyRaces → queryProxyRacesByServer.\n- Empty array when the server has no matching races (HTTP 200).\n**Errors:**\n- HTTP 403: `[]` — missing/invalid X-DCS-SERVER or inactive server identifier\n- HTTP 200: `[]` — no races for this server\nConventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "- No URL path or query parameters — scope is the server assigned to the authenticated credential.\n- Implementation: ProxyRacingRepository.fetchProxyRaces → queryProxyRacesByServer.\n- Empty array when the server has no matching races (HTTP 200).\n**Errors:**\n- HTTP 403: `[]` — missing/invalid/expired/revoked bearer credential, insecure transport, insufficient scope, mismatched identity, or inactive server\n- HTTP 200: `[]` — no races for this server\nConventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [],
         "responses": {
           "200": {
@@ -1383,7 +1379,7 @@
           "proxy"
         ],
         "summary": "Race stream overlay live frame ingest (desktop worker / DCS). Publishes v1 JSON to Mercure topic public/racing/overlay/{slug}/live. Activity slug must belong to the authenticated server.",
-        "description": "**Errors:**\n- HTTP 400: `undefined` — validation / slug mismatch\n- HTTP 403: `undefined` — activity not linked to server\n- HTTP 202: `undefined` — published to Mercure\nConventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "**Errors:**\n- HTTP 400: `undefined` — validation / slug mismatch\n- HTTP 403: `undefined` — activity not linked to server\n- HTTP 202: `undefined` — published to Mercure\nConventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [
           {
             "name": "slug",
@@ -1446,7 +1442,7 @@
           "proxy"
         ],
         "summary": "Global race track catalog with layouts",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [],
         "responses": {
           "200": {
@@ -1479,7 +1475,7 @@
           "proxy"
         ],
         "summary": "Track checkpoint configs for this server (DCS racing LUA)",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [],
         "responses": {
           "200": {
@@ -1512,7 +1508,7 @@
           "proxy"
         ],
         "summary": "Active series entries",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [],
         "responses": {
           "200": {
@@ -1545,7 +1541,7 @@
           "proxy"
         ],
         "summary": "Persisted overall championship standings from finalized rounds",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [
           {
             "name": "series",
@@ -1585,7 +1581,7 @@
           "proxy"
         ],
         "summary": "/series/:series/rounds",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [
           {
             "name": "series",
@@ -1628,7 +1624,7 @@
           "proxy"
         ],
         "summary": "Persisted canonical standings; never recalculates or writes on GET",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [
           {
             "name": "round",
@@ -1668,7 +1664,7 @@
           "proxy"
         ],
         "summary": "/series/rounds/:round/pilots/:pilot/results",
-        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
+        "description": "Conventions: {\"emptyNotFound\":\"Many invalid ids return HTTP 200 with [] instead of 404\",\"seriesNotFound\":\"Unknown series/round/pilot → HTTP 404 with body []\",\"rightsList\":\"GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots\",\"timestamps\":\"Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD\",\"trackField\":\"Race.track is object {id,title,code} or empty array [] when no track\"}",
         "parameters": [
           {
             "name": "round",

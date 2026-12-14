@@ -15,7 +15,7 @@ describe('backend-proxy route smoke', () => {
     expectRouteRegistered(response);
   });
 
-  it('rejects protected routes without DCS server header', async () => {
+  it('rejects protected routes without worker credentials', async () => {
     const response = await request(app).get('/activities/current');
 
     expect(response.status).toBe(403);

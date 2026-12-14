@@ -56,6 +56,7 @@ export const config = {
     password: env.DB_PASSWORD || '62103128',
   },
   server: {
+    trustedProxies: (env.PROXY_TRUSTED_PROXIES || '').split(',').map(value => value.trim()).filter(Boolean),
     port: Number(env.APP_PORT || 4006),
     publicHost: env.PROXY_PUBLIC_HOST?.trim() || 'lua.vpc.local',
   },

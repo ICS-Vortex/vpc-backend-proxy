@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 process.env.NODE_ENV = 'test';
 process.env.APP_PORT = '0';
 process.env.SENTRY_DSN = '';
+process.env.PROXY_TRUSTED_PROXIES = 'loopback';
 
 const testServer = {
   id: 1,
@@ -28,6 +29,7 @@ vi.mock('@/repositories/proxy/ProxyRepository', () => ({
   fetchProxyPilotsCurrent: vi.fn().mockResolvedValue([]),
   fetchProxyPilotsAllocations: vi.fn().mockResolvedValue([]),
   fetchProxyRightsList: vi.fn().mockResolvedValue([]),
+  fetchProxyPilotRights: vi.fn().mockResolvedValue(null),
   fetchProxyRacesList: vi.fn().mockResolvedValue([]),
   fetchProxyRaceTracksList: vi.fn().mockResolvedValue([]),
   fetchProxyRaceTracksConfigs: vi.fn().mockResolvedValue([]),
@@ -38,5 +40,7 @@ vi.mock('@/repositories/proxy/ProxyRepository', () => ({
 }));
 
 export const proxyAuthHeader = () => ({
+  authorization: 'Bearer vpc_' + 'a'.repeat(64),
+  'x-forwarded-proto': 'https',
   'x-dcs-server': Buffer.from(testServer.identifier, 'utf8').toString('base64'),
 });

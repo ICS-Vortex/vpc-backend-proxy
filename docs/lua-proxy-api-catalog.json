@@ -2,17 +2,22 @@
   "schemaVersion": "lua-proxy-api-catalog.v1",
   "service": "backend-proxy",
   "port": 4006,
-  "protocol": "HTTP/1.1 plain (no TLS in DCS LUA)",
+  "protocol": "HTTPS with server-scoped bearer credentials; DCS uses an HTTP loopback relay",
   "sourceRouter": "backend-proxy/src/routers/index.ts",
   "headers": {
-    "X-DCS-SERVER": {
+    "Authorization": {
       "required": true,
-      "description": "Base64-encoded server identifier (must match active servers.identifier in DB)",
+      "description": "Bearer vpc_<256-bit token>; HTTPS required. proxy:read for reads and proxy:write for mutations",
+      "exceptRoutes": ["GET /", "HEAD /", "POST /ping"]
+    },
+    "X-DCS-SERVER": {
+      "required": false,
+      "description": "Optional base64 server identifier; if provided, must match the credential-assigned server",
       "exceptRoutes": ["GET /", "HEAD /", "POST /ping"]
     },
     "X-DCS-UCID": {
       "required": false,
-      "description": "Base64-encoded pilot UCID; used by some legacy rights logic (see /rights/list)"
+      "description": "32 hexadecimal pilot UCID (legacy Lua) or canonical base64 encoding of that UCID; required by /rights/list"
     }
   },
   "authFailure": {
@@ -23,7 +28,7 @@
   "conventions": {
     "emptyNotFound": "Many invalid ids return HTTP 200 with [] instead of 404",
     "seriesNotFound": "Unknown series/round/pilot → HTTP 404 with body []",
-    "rightsList": "GET /rights/list returns 404+[] when X-DCS-UCID is set or when lookup returns null (Node port)",
+    "rightsList": "GET /rights/list requires a valid X-DCS-UCID and returns 404+[] for missing/invalid/unknown pilots",
     "timestamps": "Most activity/race times: YYYY-MM-DD HH24:MI:SS; series round dates may be YYYY-MM-DD",
     "trackField": "Race.track is object {id,title,code} or empty array [] when no track"
   },
@@ -307,8 +312,8 @@
       "method": "GET",
       "path": "/rights/list",
       "auth": true,
-      "description": "Pilot roles/ban summary (legacy Symfony parity — see code in rightsController)",
-      "response": { "type": "object | empty", "schema": "PilotRights", "errors": "404 + [] when not found or when X-DCS-UCID header is set (current Node port)" }
+      "description": "Pilot roles/ban summary for a validated raw or base64 UCID",
+      "response": { "type": "object | empty", "schema": "PilotRights", "errors": "404 + [] when X-DCS-UCID is missing/invalid or the pilot is not found" }
     },
     {
       "method": "GET",
@@ -318,16 +323,16 @@
       "pathParams": [],
       "queryParams": [],
       "notes": [
-        "No URL path or query parameters — scope is only the server decoded from X-DCS-SERVER.",
+        "No URL path or query parameters — scope is the server assigned to the authenticated credential.",
         "Implementation: ProxyRacingRepository.fetchProxyRaces → queryProxyRacesByServer.",
         "Empty array when the server has no matching races (HTTP 200)."
       ],
       "errors": [
-        { "status": 403, "body": "[]", "when": "missing/invalid X-DCS-SERVER or inactive server identifier" },
+        { "status": 403, "body": "[]", "when": "missing/invalid/expired/revoked bearer credential, insecure transport, insufficient scope, mismatched identity, or inactive server" },
         { "status": 200, "body": "[]", "when": "no races for this server" }
       ],
       "response": { "type": "array", "items": "Race" },
-      "curlExample": "B64=$(printf '%s' \"$SERVER_IDENTIFIER\" | base64 -w0)\ncurl -sS -H \"X-DCS-SERVER: $B64\" \"http://proxy.vpc.local:{port}/races/list\""
+      "curlExample": "B64=$(printf '%s' \"$SERVER_IDENTIFIER\" | base64 -w0)\ncurl -sS -H \"Authorization: Bearer $WORKER_TOKEN\" -H \"X-DCS-SERVER: $B64\" \"https://lua.vpc.local/races/list\""
     },
     {
       "method": "POST",
@@ -349,7 +354,7 @@
         { "status": 202, "when": "published to Mercure" }
       ],
       "response": { "type": "object", "fields": "success, message, eventId" },
-      "curlExample": "B64=$(printf '%s' \"$SERVER_IDENTIFIER\" | base64 -w0)\ncurl -sS -X POST -H \"X-DCS-SERVER: $B64\" -H \"Content-Type: application/json\" \\\n  -d '{\"v\":1,\"ts\":1,\"activitySlug\":\"my-slug\",\"track\":[]}' \\\n  \"http://lua.vpc.local:{port}/race/overlay/my-slug/live\""
+      "curlExample": "B64=$(printf '%s' \"$SERVER_IDENTIFIER\" | base64 -w0)\ncurl -sS -X POST -H \"Authorization: Bearer $WORKER_TOKEN\" -H \"X-DCS-SERVER: $B64\" -H \"Content-Type: application/json\" \\\n  -d '{\"v\":1,\"ts\":1,\"activitySlug\":\"my-slug\",\"track\":[]}' \\\n  \"https://lua.vpc.local/race/overlay/my-slug/live\""
     },
     {
       "method": "GET",
